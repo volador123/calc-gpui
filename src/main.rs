@@ -3,12 +3,12 @@
 
 use gpui::{
     div, hsla, linear_color_stop, linear_gradient, px, rgb, size, App, Application, Bounds,
-    Context, Render, SharedString, Window, WindowOptions,
+    Context, Render, SharedString, Window, WindowBounds, WindowOptions,
 };
 use gpui_platform::application;
 use gpui::prelude::*;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Op {
     Add,
     Sub,
@@ -155,7 +155,7 @@ impl CalcView {
 impl Render for CalcView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let err = self.calc.err;
-        let display = self.calc.display().to_string();
+        let display = self.calc.display.clone();
         let rows: Vec<Vec<(&str, KeyAction)>> = vec![
             vec![
                 ("C", KeyAction::Clear),
@@ -283,7 +283,7 @@ impl Render for CalcView {
 
 fn main() {
     application().run(|cx: &mut App| {
-        let bounds = Bounds::centered(None, size(390., 560.), cx);
+        let bounds = Bounds::centered(None, size(px(390.), px(560.)), cx);
         cx.open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
