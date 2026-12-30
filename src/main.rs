@@ -6,7 +6,7 @@ use gpui::{
     Context, Render, SharedString, Window, WindowOptions,
 };
 use gpui_platform::application;
-use prelude::*;
+use gpui::prelude::*;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Op {
