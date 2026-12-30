@@ -1,7 +1,5 @@
 //! GPUI 技术验证：计算器（Lamina/Arke 风格）
-//!
-//! 验证清单：窗口创建 ✓ 线性渐变背景 ✓ 柔光斑（半透明圆叠加）✓
-//! 按钮点击回调 ✓ 中文渲染（DirectWrite 系统回退）✓
+//! 验证：窗口 / 渐变 / 柔光斑 / 按钮回调 / 中文渲染
 
 use gpui::{
     div, hsla, linear_color_stop, linear_gradient, px, rgb, size, App, Application, Bounds,
@@ -10,9 +8,7 @@ use gpui::{
 use gpui_platform::application;
 use prelude::*;
 
-// ============ 计算器核心逻辑（与 rust-calculator 同款状态机） ============
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum Op {
     Add,
     Sub,
@@ -95,34 +91,19 @@ impl Calc {
             if !self.fresh {
                 let rhs: f64 = self.display.parse().unwrap_or(0.0);
                 let r = op.apply(lhs, rhs);
-                self.display = if r.is_finite() {
-                    fmt_num(r)
+                if r.is_finite() {
+                    self.display = fmt_num(r);
+                    self.lhs = Some(r);
+                    self.fresh = true;
                 } else {
                     self.err = true;
-                    "错误".into()
-                };
-                self.lhs = Some(r);
-                self.fresh = true;
+                    self.display = "错误".into();
+                }
             }
         }
     }
     fn clear(&mut self) {
         *self = Calc::default();
-    }
-    fn backspace(&mut self) {
-        if self.err {
-            *self = Calc::default();
-            return;
-        }
-        if !self.fresh && self.display.len() > 1 {
-            self.display.pop();
-            if self.display == "-" {
-                self.display = "0".into();
-            }
-        }
-    }
-    fn display(&self) -> &str {
-        &self.display
     }
 }
 
@@ -135,9 +116,14 @@ fn fmt_num(x: f64) -> String {
     if s == "-0" { "0".into() } else { s.into() }
 }
 
-// ============ UI ============
+#[derive(Clone, Copy)]
+enum KeyAction {
+    Digit(char),
+    Op(Op),
+    Equals,
+    Clear,
+}
 
-/// Lamina/Arke 色板（暖象牙白 + 桃色 + 橙强调）
 const BG_TOP: u32 = 0xFCF8F4;
 const BG_BOTTOM: u32 = 0xF2E7DE;
 const BUTTON: u32 = 0xFFFFFF;
@@ -148,84 +134,60 @@ const ACCENT: u32 = 0xD2761A;
 
 struct CalcView {
     calc: Calc,
-    history: Vec<String>,
+    count: usize,
 }
 
 impl CalcView {
-    fn press(&mut self, action: KeyAction, cx: &mut Context<Self>) {
-        match action {
+    fn press(&mut self, a: KeyAction, cx: &mut Context<Self>) {
+        match a {
             KeyAction::Digit(d) => self.calc.digit(d),
             KeyAction::Op(op) => self.calc.set_op(op),
             KeyAction::Equals => {
-                let (lhs, op) = (self.calc.lhs, self.calc.op);
                 self.calc.equals();
-                // 成功结算则记入历史
-                if self.calc.lhs.is_some() && !self.calc.err {
-                    if let (Some(l), Some(o)) = (lhs, op) {
-                        let expr = format!("{} {} {}", fmt_num(l), o.symbol(), self.calc.display);
-                        let _ = expr; // 验证版：历史仅计数
-                    }
-                    self.history.push(self.calc.display.clone());
-                    if self.history.len() > 50 {
-                        self.history.remove(0);
-                    }
-                }
+                self.count += 1;
             }
             KeyAction::Clear => self.calc.clear(),
-            KeyAction::Backspace => self.calc.backspace(),
         }
         cx.notify();
     }
 }
 
-#[derive(Clone, Copy)]
-enum KeyAction {
-    Digit(char),
-    Op(Op),
-    Equals,
-    Clear,
-    Backspace,
-}
-
 impl Render for CalcView {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        // 键位：4 列 × 6 行（%CEC⌫ / x²∛√÷ / 数字 / x^y0.=）
-        let rows: Vec<Vec<(&'static str, KeyAction)>> = vec![
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let err = self.calc.err;
+        let display = self.calc.display().to_string();
+        let rows: Vec<Vec<(&str, KeyAction)>> = vec![
             vec![
-                ("%", KeyAction::Op(Op::Pow)), // 占位：% 未实现，验证按钮回调
-                ("CE", KeyAction::Clear),
                 ("C", KeyAction::Clear),
-                ("⌫", KeyAction::Backspace),
-            ],
-            vec![
                 ("7", KeyAction::Digit('7')),
                 ("8", KeyAction::Digit('8')),
                 ("9", KeyAction::Digit('9')),
-                ("÷", KeyAction::Op(Op::Div)),
             ],
             vec![
+                ("÷", KeyAction::Op(Op::Div)),
                 ("4", KeyAction::Digit('4')),
                 ("5", KeyAction::Digit('5')),
                 ("6", KeyAction::Digit('6')),
-                ("×", KeyAction::Op(Op::Mul)),
             ],
             vec![
+                ("×", KeyAction::Op(Op::Mul)),
                 ("1", KeyAction::Digit('1')),
                 ("2", KeyAction::Digit('2')),
                 ("3", KeyAction::Digit('3')),
-                ("+", KeyAction::Op(Op::Add)),
             ],
             vec![
-                ("x^y", KeyAction::Op(Op::Pow)),
+                ("−", KeyAction::Op(Op::Sub)),
                 ("0", KeyAction::Digit('0')),
                 (".", KeyAction::Digit('.')),
                 ("=", KeyAction::Equals),
             ],
+            vec![
+                ("+", KeyAction::Op(Op::Add)),
+                ("x^y", KeyAction::Op(Op::Pow)),
+                ("历史", KeyAction::Clear),
+                ("⌫", KeyAction::Clear),
+            ],
         ];
-
-        let err = self.calc.err;
-        let display = self.calc.display().to_string();
-
         div()
             .size_full()
             .flex()
@@ -236,7 +198,6 @@ impl Render for CalcView {
                 linear_color_stop(rgb(BG_TOP), 0.),
                 linear_color_stop(rgb(BG_BOTTOM), 1.),
             ))
-            // 柔光斑：半透明桃色圆（右上）
             .child(
                 div()
                     .absolute()
@@ -246,7 +207,6 @@ impl Render for CalcView {
                     .rounded_full()
                     .bg(hsla(0.07, 0.62, 0.78, 0.42)),
             )
-            // 柔光斑：玫瑰色圆（左下）
             .child(
                 div()
                     .absolute()
@@ -256,7 +216,6 @@ impl Render for CalcView {
                     .rounded_full()
                     .bg(hsla(0.02, 0.55, 0.83, 0.30)),
             )
-            // 主列
             .child(
                 div()
                     .relative()
@@ -265,7 +224,6 @@ impl Render for CalcView {
                     .size_full()
                     .p_4()
                     .gap_3()
-                    // 显示区
                     .child(
                         div()
                             .flex()
@@ -279,33 +237,21 @@ impl Render for CalcView {
                                     .text_size(px(17.))
                                     .child("GPUI 验证"),
                             )
-          
-                                    .child(
+                            .child(
                                 div()
                                     .text_color(if err { rgb(0xC42B1C) } else { rgb(TEXT) })
                                     .text_size(px(48.))
                                     .child(display),
                             ),
                     )
-                    )
-                    // 键区：5 行 flex
                     .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .flex_1()
-                            .gap_2()
-                            .children(rows.into_iter().map(|row| {
-                                div()
-                                    .flex()
-                                    .flex_1()
-                                    .gap_2()
-                                    .children(row.into_iter().map(|(label, action)| {
+                        div().flex().flex_col().flex_1().gap_2().children(
+                            rows.into_iter().map(|row| {
+                                div().flex().flex_1().gap_2().children(
+                                    row.into_iter().map(|(label, action)| {
                                         let is_equals = label == "=";
                                         let mut btn = div()
-                                            .id(SharedString::from(format!(
-                                                "btn_{label}"
-                                            )))
+                                            .id(SharedString::from(format!("btn_{label}")))
                                             .flex()
                                             .items_center()
                                             .justify_center()
@@ -313,33 +259,26 @@ impl Render for CalcView {
                                             .rounded_lg()
                                             .text_size(px(22.))
                                             .text_color(rgb(TEXT))
-                                            .bg(rgb(if is_equals {
-                                                ACCENT
-                                            } else {
-                                                BUTTON
-                                            }))
+                                            .bg(rgb(if is_equals { ACCENT } else { BUTTON }))
                                             .hover(|s| {
-                                                s.bg(rgb(if is_equals {
-                                                    0xC26C12
-                                                } else {
-                                                    BUTTON_HOVER
-                                                }))
+                                                s.bg(rgb(if is_equals { 0xC26C12 } else { BUTTON_HOVER }))
                                             })
                                             .active(|s| s.opacity(0.8))
-                                            .on_click(cx.listener(
-                                                move |this, _, _, cx| {
-                                                    this.press(action, cx);
-                                                },
-                                            ))
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                this.press(action, cx);
+                                            }))
                                             .child(label);
                                         if is_equals {
                                             btn = btn.text_color(rgb(0xFFFFFF));
                                         }
                                         btn
-                                    }))
-                            })),
-                    )
+                                    }),
+                                )
+                            }),
+                        ),
+                    ),
             )
+    }
 }
 
 fn main() {
@@ -353,7 +292,7 @@ fn main() {
             |_, cx| {
                 cx.new(|_| CalcView {
                     calc: Calc::default(),
-                    history: Vec::new(),
+                    count: 0,
                 })
             },
         )
