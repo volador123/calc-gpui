@@ -3,7 +3,7 @@
 
 use gpui::{
     div, hsla, linear_color_stop, linear_gradient, px, rgb, size, App, Application, Bounds,
-    Context, Render, SharedString, Window, WindowBounds, WindowOptions,
+    Context, Render, SharedString, TitlebarOptions, Window, WindowBounds, WindowOptions,
 };
 use gpui_platform::application;
 use gpui::prelude::*;
@@ -38,13 +38,24 @@ impl Op {
     }
 }
 
-#[derive(Debug, Default)]
 struct Calc {
     display: String,
     lhs: Option<f64>,
     op: Option<Op>,
     fresh: bool,
     err: bool,
+}
+
+impl Default for Calc {
+    fn default() -> Self {
+        Self {
+            display: "0".into(),
+            lhs: None,
+            op: None,
+            fresh: true,
+            err: false,
+        }
+    }
 }
 
 impl Calc {
@@ -185,7 +196,7 @@ impl Render for CalcView {
                 ("+", KeyAction::Op(Op::Add)),
                 ("x^y", KeyAction::Op(Op::Pow)),
                 ("历史", KeyAction::Clear),
-                ("⌫", KeyAction::Clear),
+                ("←", KeyAction::Clear),
             ],
         ];
         div()
@@ -287,6 +298,10 @@ fn main() {
         cx.open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
+                titlebar: Some(TitlebarOptions {
+                    title: Some("计算器".into()),
+                    ..Default::default()
+                }),
                 ..Default::default()
             },
             |_, cx| {
