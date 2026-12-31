@@ -104,7 +104,7 @@ fn display_font_size(s: &str) -> f32 {
 }
 
 /// 一条历史记录
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 struct HistoryEntry {
     /// 完整算式，如 "12 + 3"
     expr: String,
@@ -428,13 +428,19 @@ impl CalcView {
             KeyAction::Op(op) => self.calc.set_op(op),
             KeyAction::Equals => {
                 self.calc.equals();
-                // 等号成功结算：记入历史
-                if let Some((expr, result)) = self.calc.last_settled.take() {
-                    self.history.insert(0, HistoryEntry { expr, result });
-                    if self.history.len() > 100 {
-                        self.history.truncate(100);
+                // 等号成功结算：记入历史（expr 从 last_settled 取，result 取当前显示值）
+                if let Some(expr) = self.calc.last_settled.take() {
+                    let entry = HistoryEntry {
+                        expr,
+                        result: self.calc.display.clone(),
+                    };
+                    if self.history.first() != Some(&entry) {
+                        self.history.insert(0, entry);
+                        if self.history.len() > 100 {
+                            self.history.truncate(100);
+                        }
+                        self.save_history();
                     }
-                    self.save_history();
                 }
             }
             KeyAction::Clear => self.calc.clear(),
