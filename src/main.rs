@@ -5,7 +5,7 @@
 
 use gpui::{
     div, hsla, linear_color_stop, linear_gradient, px, rgb, size, App, Application, Bounds,
-    Context, Render, SharedString, TitlebarOptions, Window, WindowBounds, WindowOptions,
+    Context, Div, Hsla, Render, SharedString, TitlebarOptions, Window, WindowBounds, WindowOptions,
 };
 use gpui::prelude::*;
 use gpui_platform::application;
@@ -368,7 +368,7 @@ impl Calc {
 // ==================== UI（Lamina/Arke 浅色风格） ====================
 
 const BG_TOP: u32 = 0xFCF8F4;
-const BG_BOTTOM: u32 = 0xF2E7DE;
+const BG_BOTTOM: u32 = 0xF4EBE4;
 const BUTTON: u32 = 0xFFFFFF;
 const BUTTON_HOVER: u32 = 0xF6F1EB;
 const BUTTON_ACTIVE: u32 = 0xEFE8E0;
@@ -508,6 +508,42 @@ impl CalcView {
     }
 }
 
+/// 一层柔光斑圆环
+fn glow_ring(left: f32, top: f32, size: f32, color: Hsla) -> Div {
+    div()
+        .absolute()
+        .left(px(left))
+        .top(px(top))
+        .size(px(size))
+        .rounded_full()
+        .bg(color)
+}
+
+/// 同心圆衰减柔光斑（对齐 egui 版 paint_frosted_bg：5 环、外淡内浓）
+fn glow_blobs(w: f32, h: f32) -> Vec<Div> {
+    // 右上桃色、左下玫瑰（与 egui 版同色同位同比例）
+    let blobs = [
+        (w - w * 0.18, h * 0.16, h * 0.55, hsla(0.083, 0.76, 0.79, 1.), 95.0 / 255.0),
+        (w * 0.15, h - h * 0.15, h * 0.45, hsla(0.036, 0.5, 0.835, 1.), 70.0 / 255.0),
+    ];
+    let rings = 5usize;
+    let mut out = Vec::new();
+    for (cx, cy, max_r, color, base_a) in blobs {
+        // 外→内绘制，内环叠在上班族上（与 egui circle_filled 顺序一致）
+        for i in (1..=rings).rev() {
+            let t = i as f32 / rings as f32;
+            let alpha = base_a * (1.0 - t);
+            if alpha <= 0.001 {
+                continue;
+            }
+            let r = max_r * t;
+            let c = Hsla { h: color.h, s: color.s, l: color.l, a: alpha };
+            out.push(glow_ring(cx - r, cy - r, r * 2.0, c));
+        }
+    }
+    out
+}
+
 impl Render for CalcView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let err = self.calc.err;
@@ -556,6 +592,10 @@ impl Render for CalcView {
             ],
         ];
 
+        let view_w = 390.0;
+        let view_h = 620.0;
+        let glow = glow_blobs(view_w, view_h);
+
         div()
             .size_full()
             .flex()
@@ -566,16 +606,7 @@ impl Render for CalcView {
                 linear_color_stop(rgb(BG_TOP), 0.),
                 linear_color_stop(rgb(BG_BOTTOM), 1.),
             ))
-            .child(
-                div().absolute().top(px(-120.)).right(px(-80.))
-                    .size(px(420.)).rounded_full()
-                    .bg(hsla(0.07, 0.62, 0.78, 0.42)),
-            )
-            .child(
-                div().absolute().bottom(px(-140.)).left(px(-90.))
-                    .size(px(380.)).rounded_full()
-                    .bg(hsla(0.02, 0.55, 0.83, 0.30)),
-            )
+            .children(glow)
             .child(
                 div()
                     .relative()
