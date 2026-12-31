@@ -582,9 +582,9 @@ impl Render for CalcView {
                     .flex()
                     .flex_col()
                     .size_full()
-                    .px_4()
+                    .px_2()
                     .pt_2()
-                    .pb_4()
+                    .pb_3()
                     .gap_1()
                     // 顶栏：历史切换按钮
                     .child(
@@ -637,8 +637,10 @@ impl Render for CalcView {
                                                 | "0" | "÷" | "×" | "−" | "+" | "=" | "."
                                         );
                                         let is_backspace = label == "⌫";
+                                        // ⌫ (U+232B)：Segoe UI Symbol 有此字形，DirectWrite 可稳定匹配；
+                                        // Segoe Fluent Icons 的 E74F 经 gpui 回退后渲染成怪字形，不用
                                         let glyph: SharedString = if is_backspace {
-                                            "\u{E74F}".into()
+                                            "⌫".into()
                                         } else {
                                             label.into()
                                         };
@@ -651,7 +653,7 @@ impl Render for CalcView {
                                             .rounded(px(4.))
                                             .text_size(px(if big { 21. } else { 17. }))
                                             .when(is_backspace, |d| {
-                                                d.font_family("Segoe Fluent Icons")
+                                                d.font_family("Segoe UI Symbol")
                                             })
                                             .text_color(if accent {
                                                 rgb(0xFFFFFF)
